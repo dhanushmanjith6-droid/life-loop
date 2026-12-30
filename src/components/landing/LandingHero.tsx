@@ -94,8 +94,23 @@ const CORE_CAPABILITIES = [
   },
   {
     icon: FlaskConical,
-    title: "Life Experiments",
-    desc: "Test small real-world challenges (30-day coding, 21-day reading, monthly savings) and measure reality vs. your simulation.",
+    title: "Life Experiments & Adaptive Plans",
+    desc: "Test 21- to 30-day real-world challenges, measure reality vs. simulation, and auto-recalibrate your plan.",
+  },
+  {
+    icon: GitFork,
+    title: "Interactive Future Map",
+    desc: "Navigate branching life trajectories visually with clickable scenario forks, milestones, and calendar scheduling.",
+  },
+  {
+    icon: Sparkles,
+    title: "Monte Carlo & Stress Testing",
+    desc: "Run thousands of stochastic trials (P10–P90 bands), uncover sensitivity tipping points, and simulate real-world setbacks.",
+  },
+  {
+    icon: Bot,
+    title: "Twin Memory, Voice & Journal",
+    desc: "User-controlled Digital Twin Memory, live voice dictation & notes, Decision Journal retrospectives, Opportunity Radar, and .ICS Calendar sync.",
   },
 ];
 

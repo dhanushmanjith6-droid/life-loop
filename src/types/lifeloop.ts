@@ -389,3 +389,228 @@ export interface DashboardSnapshot {
     encryptionActive: boolean;
   };
 }
+
+/* ========================================================================== */
+/*  LIFELOOP v2 — Intelligence, Memory, Journal, Radar & Calendar Types       */
+/* ========================================================================== */
+
+export type TwinMemoryCategory =
+  | "decision"
+  | "goal"
+  | "experiment"
+  | "lesson"
+  | "constraint"
+  | "voice_note";
+
+export interface TwinMemoryItem {
+  id: string;
+  userId: string;
+  category: TwinMemoryCategory;
+  title: string;
+  content: string;
+  sourceType: string;
+  sourceId: string | null;
+  importance: number; // 1-5
+  pinned: boolean;
+  includeInAi: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DecisionJournalEntry {
+  id: string;
+  userId: string;
+  linkedSimulationId: string | null;
+  linkedScenarioId: string | null;
+  title: string;
+  decisionMade: string;
+  rationale: string;
+  expectedOutcome: string;
+  assumptions: string[];
+  confidenceLevel: number; // 1-100
+  reviewDate: string | null;
+  status: "open" | "reviewed" | "pivoted";
+  actualOutcome: string;
+  lessonsLearned: string;
+  outcomeRating: number | null; // 1-5
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OpportunityItem {
+  id: string;
+  externalId: string;
+  title: string;
+  provider: string;
+  category: "learning" | "career" | "goal" | "grant" | "freelance" | "community";
+  url: string;
+  summary: string;
+  estimatedCost: string;
+  timeCommitment: string;
+  matchedSkills: string[];
+  relevanceScore: number; // 0-100
+  matchReason: string;
+  sourceType: "curated" | "connected_feed";
+  sourceFeedUrl?: string | null;
+  bookmarkStatus?: "saved" | "applied" | "dismissed" | null;
+  bookmarkId?: string | null;
+}
+
+export interface OpportunityBookmark {
+  id: string;
+  userId: string;
+  externalId: string;
+  title: string;
+  provider: string;
+  category: string;
+  url: string;
+  summary: string;
+  estimatedCost: string;
+  timeCommitment: string;
+  matchedSkills: string[];
+  relevanceScore: number;
+  status: "saved" | "applied" | "dismissed";
+  sourceFeedUrl: string | null;
+  createdAt: string;
+}
+
+export interface CalendarEventItem {
+  id: string;
+  userId: string;
+  sourceType: "experiment" | "milestone" | "journal_review" | "timeline" | "custom";
+  sourceId: string | null;
+  title: string;
+  description: string;
+  startIso: string;
+  durationMinutes: number;
+  recurrenceRule: string;
+  createdAt: string;
+}
+
+export interface MonteCarloAssumptions {
+  iterations: number; // 500-5000
+  costVolatilityPct: number; // 5-60
+  hoursVolatilityPct: number; // 5-50
+  opportunityVolatilityPct: number; // 5-50
+  externalShockProbabilityPct: number; // 0-50
+  targetFitThreshold: number; // 40-90
+  seed?: number;
+}
+
+export interface MonteCarloScenarioResult {
+  scenarioId: string;
+  label: string;
+  name: string;
+  iterations: number;
+  scorePercentiles: {
+    p10: number;
+    p25: number;
+    p50: number;
+    p75: number;
+    p90: number;
+    mean: number;
+  };
+  costPercentiles: {
+    p10: number;
+    p50: number;
+    p90: number;
+    currency: string;
+  };
+  weeklyHoursP50: number;
+  weeklyHoursP90: number;
+  probabilityAboveThresholdPct: number;
+  probabilityWithinBudgetPct: number;
+  downsideTailRiskPct: number; // % trials below 45 score
+  histogram: Array<{ bucket: string; count: number; pct: number }>;
+  assumptionNotes: string[];
+}
+
+export interface SensitivityPoint {
+  value: number;
+  label: string;
+  winnerScenarioId: string;
+  winnerLabel: string;
+  scoresByScenario: Record<string, number>;
+}
+
+export interface SensitivitySweepResult {
+  variableKey:
+    | "budgetAmount"
+    | "weeklyHours"
+    | "safetyNetMonths"
+    | "financialWeight"
+    | "opportunityWeight"
+    | "lowRiskWeight";
+  variableLabel: string;
+  unit: string;
+  currentValue: number;
+  points: SensitivityPoint[];
+  tippingPoints: Array<{
+    thresholdLabel: string;
+    fromScenario: string;
+    toScenario: string;
+    explanation: string;
+  }>;
+  maxScoreSwing: number;
+}
+
+export interface SensitivityAnalysisReport {
+  baselineWinnerId: string;
+  baselineWinnerLabel: string;
+  sweeps: SensitivitySweepResult[];
+  tornadoSummary: Array<{
+    variable: string;
+    maxSwing: number;
+    flipsWinner: boolean;
+  }>;
+  headlineInsight: string;
+}
+
+export interface StressTestConfig {
+  incomeDropPct: number; // 0-70
+  lostWeeklyHoursPct: number; // 0-60
+  unexpectedExpense: number; // 0-50000
+  delayMonths: number; // 0-12
+  burnoutShock: boolean;
+}
+
+export interface StressTestScenarioOutcome {
+  scenarioId: string;
+  label: string;
+  name: string;
+  baselineFit: number;
+  stressedFit: number;
+  fitDelta: number;
+  baselineCost: number;
+  stressedCost: number;
+  runwayMonthsAfterShock: number;
+  resilienceTier: "antifragile" | "resilient" | "strained" | "fragile";
+  breakingPoints: string[];
+  contingencyPlaybook: string[];
+}
+
+export interface AdaptivePlanRecommendation {
+  id: string;
+  signalType:
+    | "experiment_trailing"
+    | "experiment_ahead"
+    | "habit_overload"
+    | "runway_buffer"
+    | "journal_review_due"
+    | "skill_momentum";
+  severity: "info" | "adjust" | "urgent";
+  title: string;
+  evidenceSummary: string;
+  suggestedChange: string;
+  expectedImpact: string;
+  applyAction: {
+    type:
+      | "update_available_time"
+      | "update_savings_target"
+      | "create_milestone"
+      | "record_memory";
+    label: string;
+    payload: Record<string, unknown>;
+  };
+}
+

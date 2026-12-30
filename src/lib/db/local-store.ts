@@ -2,12 +2,16 @@ import fs from "node:fs";
 import path from "node:path";
 import type {
   AiConversation,
+  CalendarEventItem,
+  DecisionJournalEntry,
   LifeExperiment,
   LifeProfile,
+  OpportunityBookmark,
   PrivacySettings,
   ProgressMilestone,
   SavingsEntry,
   Simulation,
+  TwinMemoryItem,
 } from "@/types/lifeloop";
 
 export interface LocalAuthRecord {
@@ -33,6 +37,10 @@ export interface LocalDatabaseFile {
   milestones: ProgressMilestone[];
   savingsEntries: SavingsEntry[];
   privacySettings: PrivacySettings[];
+  twinMemories: TwinMemoryItem[];
+  journalEntries: DecisionJournalEntry[];
+  opportunityBookmarks: OpportunityBookmark[];
+  calendarEvents: CalendarEventItem[];
 }
 
 function getDbFilePath(): string {
@@ -53,6 +61,10 @@ function createEmptyDb(): LocalDatabaseFile {
     milestones: [],
     savingsEntries: [],
     privacySettings: [],
+    twinMemories: [],
+    journalEntries: [],
+    opportunityBookmarks: [],
+    calendarEvents: [],
   };
 }
 

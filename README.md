@@ -19,6 +19,18 @@ LIFELOOP is a full-stack, privacy-first AI personal life simulation platform bui
 9. **Life Experiments (`/experiments`)** — Launch 21- to 30-day real-world trials (Coding, Reading, Savings, Fitness, Communication, or custom/scenario-linked), log daily check-ins, and visualize **Reality vs. Original Simulation** variance.
 10. **Settings & Privacy (`/settings`)** — AES-256-GCM encryption status, strict zero-public-exposure guarantee, granular AI data-sharing toggles, private vault file uploads (Supabase Storage), full JSON archive export, and verified permanent account & data deletion.
 
+### Intelligence & Execution Suite (v2)
+
+11. **Interactive Future Map (`/future-map`)** — Zoomable branching decision graph with clickable scenarios and 6-horizon milestone nodes, instant fork-to-simulator, and calendar scheduling.
+12. **Simulation Lab (`/lab`)** — **Monte Carlo Simulation** (500–5,000 stochastic trials with P10–P90 uncertainty bands & histograms), **Decision Sensitivity Analysis** (Tornado impact chart & scenario tipping points), and **What-If Stress Testing** (income drops, lost time, unexpected expenses, delays, and burnout shocks).
+13. **Adaptive Life Plans & AI Digital Twin Memory (`/adaptive`)** — Live plan recalibrations triggered by real-world progress + user-controlled memory vault (pin, pause from AI, edit, delete) wired directly into simulations and assistant replies.
+14. **Decision Journal (`/journal`)** — Record choices, rationale, assumptions, confidence, review dates, and real outcomes for hindsight-free reflection.
+15. **Opportunity Radar (`/opportunities`)** — Life-Twin-matched learning, career, grant, and freelance opportunities plus safe public HTTPS RSS/Atom/JSON feed ingestion.
+16. **Calendar Integration (`/calendar`)** — Auto-detected action blocks from experiments, milestones, and journal reviews with Google Calendar quick-add links and RFC 5545 `.ics` export.
+17. **Voice AI Assistant (`/assistant`)** — Live Web Speech API voice dictation, optional spoken playback toggle, and one-click voice decision notes saved to AI Digital Twin Memory.
+
+> Apply both [supabase/migrations/001_initial_schema.sql](supabase/migrations/001_initial_schema.sql) and [supabase/migrations/002_advanced_intelligence_modules.sql](supabase/migrations/002_advanced_intelligence_modules.sql) when provisioning Supabase.
+
 ---
 
 ## Quick Start

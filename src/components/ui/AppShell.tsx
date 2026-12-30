@@ -5,7 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
+  BookMarked,
   Bot,
+  Brain,
+  Calendar,
+  Compass,
+  Dices,
   FlaskConical,
   GitCompare,
   GitFork,
@@ -13,6 +18,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  Radar,
   Shield,
   Sparkles,
   UserCircle2,
@@ -26,17 +32,24 @@ interface NavItem {
   href: string;
   label: string;
   icon: typeof LayoutDashboard;
+  group: "core" | "intelligence";
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Life Twin Dashboard", icon: LayoutDashboard },
-  { href: "/profile", label: "My Life Twin", icon: UserCircle2 },
-  { href: "/simulator", label: "What-If Simulator", icon: Sparkles },
-  { href: "/compare", label: "Scenario Compare", icon: GitCompare },
-  { href: "/timeline", label: "Future Timeline", icon: GitFork },
-  { href: "/assistant", label: "AI Assistant", icon: Bot },
-  { href: "/experiments", label: "Life Experiments", icon: FlaskConical },
-  { href: "/settings", label: "Settings & Privacy", icon: Shield },
+  { href: "/dashboard", label: "Life Twin Dashboard", icon: LayoutDashboard, group: "core" },
+  { href: "/profile", label: "My Life Twin", icon: UserCircle2, group: "core" },
+  { href: "/simulator", label: "What-If Simulator", icon: Sparkles, group: "core" },
+  { href: "/compare", label: "Scenario Compare", icon: GitCompare, group: "core" },
+  { href: "/timeline", label: "Future Timeline", icon: GitFork, group: "core" },
+  { href: "/future-map", label: "Interactive Future Map", icon: Compass, group: "intelligence" },
+  { href: "/lab", label: "Simulation Lab", icon: Dices, group: "intelligence" },
+  { href: "/adaptive", label: "Adaptive & Twin Memory", icon: Brain, group: "intelligence" },
+  { href: "/journal", label: "Decision Journal", icon: BookMarked, group: "intelligence" },
+  { href: "/opportunities", label: "Opportunity Radar", icon: Radar, group: "intelligence" },
+  { href: "/calendar", label: "Calendar Schedule", icon: Calendar, group: "intelligence" },
+  { href: "/assistant", label: "AI & Voice Assistant", icon: Bot, group: "core" },
+  { href: "/experiments", label: "Life Experiments", icon: FlaskConical, group: "core" },
+  { href: "/settings", label: "Settings & Privacy", icon: Shield, group: "core" },
 ];
 
 export function AppShell({
@@ -100,36 +113,48 @@ export function AppShell({
 
         <nav
           aria-label="Primary application"
-          className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4"
+          className="flex-1 space-y-4 overflow-y-auto px-3 py-4"
         >
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              pathname === item.href ||
-              (item.href !== "/dashboard" && pathname.startsWith(item.href));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all",
-                  active
-                    ? "border border-cyan-400/35 bg-gradient-to-r from-purple-600/30 via-indigo-600/25 to-cyan-500/20 text-white shadow-[0_0_24px_rgba(34,211,238,0.14)]"
-                    : "border border-transparent text-slate-300 hover:border-indigo-400/20 hover:bg-white/5 hover:text-white"
-                )}
-              >
-                <Icon
-                  aria-hidden="true"
-                  className={cn(
-                    "h-4 w-4 shrink-0",
-                    active ? "text-cyan-300" : "text-slate-400"
-                  )}
-                />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
+          {(
+            [
+              ["core", "Core Workspace"],
+              ["intelligence", "Intelligence & Execution"],
+            ] as const
+          ).map(([groupKey, groupTitle]) => (
+            <div key={groupKey} className="space-y-1">
+              <p className="px-3 pb-1 font-mono-telemetry text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                {groupTitle}
+              </p>
+              {NAV_ITEMS.filter((item) => item.group === groupKey).map((item) => {
+                const Icon = item.icon;
+                const active =
+                  pathname === item.href ||
+                  (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-[40px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-medium transition-all",
+                      active
+                        ? "border border-cyan-400/35 bg-gradient-to-r from-purple-600/30 via-indigo-600/25 to-cyan-500/20 text-white shadow-[0_0_24px_rgba(34,211,238,0.14)]"
+                        : "border border-transparent text-slate-300 hover:border-indigo-400/20 hover:bg-white/5 hover:text-white"
+                    )}
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        active ? "text-cyan-300" : "text-slate-400"
+                      )}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Runtime & Privacy Telemetry */}

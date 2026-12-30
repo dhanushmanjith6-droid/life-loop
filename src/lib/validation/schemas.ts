@@ -216,3 +216,105 @@ export const deleteAccountSchema = z.object({
     }),
   }),
 });
+
+/* -------------------------------------------------------------------------- */
+/*  v2 Intelligence, Memory, Journal, Radar & Calendar Schemas                */
+/* -------------------------------------------------------------------------- */
+
+export const createMemorySchema = z.object({
+  category: z
+    .enum(["decision", "goal", "experiment", "lesson", "constraint", "voice_note"])
+    .default("lesson"),
+  title: z.string().trim().min(2).max(140),
+  content: z.string().trim().min(4).max(1500),
+  sourceType: z.string().trim().max(40).default("manual"),
+  sourceId: z.string().nullable().optional(),
+  importance: z.number().int().min(1).max(5).default(3),
+  pinned: z.boolean().default(false),
+  includeInAi: z.boolean().default(true),
+});
+
+export const updateMemorySchema = z.object({
+  title: z.string().trim().min(2).max(140).optional(),
+  content: z.string().trim().min(4).max(1500).optional(),
+  category: z
+    .enum(["decision", "goal", "experiment", "lesson", "constraint", "voice_note"])
+    .optional(),
+  importance: z.number().int().min(1).max(5).optional(),
+  pinned: z.boolean().optional(),
+  includeInAi: z.boolean().optional(),
+});
+
+export const createJournalEntrySchema = z.object({
+  linkedSimulationId: z.string().nullable().optional(),
+  linkedScenarioId: z.string().nullable().optional(),
+  title: z.string().trim().min(3).max(150),
+  decisionMade: z.string().trim().min(3).max(600),
+  rationale: z.string().trim().min(3).max(1500),
+  expectedOutcome: z.string().trim().max(1000).default(""),
+  assumptions: z.array(z.string().trim().min(1).max(240)).max(10).default([]),
+  confidenceLevel: z.number().int().min(1).max(100).default(65),
+  reviewDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  saveToMemory: z.boolean().optional().default(true),
+});
+
+export const updateJournalEntrySchema = z.object({
+  status: z.enum(["open", "reviewed", "pivoted"]).optional(),
+  actualOutcome: z.string().trim().max(1500).optional(),
+  lessonsLearned: z.string().trim().max(1500).optional(),
+  outcomeRating: z.number().int().min(1).max(5).nullable().optional(),
+  saveLessonToMemory: z.boolean().optional(),
+});
+
+export const intelligenceAnalyzeSchema = z.object({
+  simulationId: z.string().min(1),
+  monteCarlo: z
+    .object({
+      iterations: z.number().int().min(500).max(5000).default(2500),
+      costVolatilityPct: z.number().min(5).max(60).default(22),
+      hoursVolatilityPct: z.number().min(5).max(50).default(18),
+      opportunityVolatilityPct: z.number().min(5).max(50).default(20),
+      externalShockProbabilityPct: z.number().min(0).max(50).default(15),
+      targetFitThreshold: z.number().min(40).max(90).default(70),
+      seed: z.number().int().optional(),
+    })
+    .optional(),
+  stressTest: z
+    .object({
+      incomeDropPct: z.number().min(0).max(70).default(30),
+      lostWeeklyHoursPct: z.number().min(0).max(60).default(30),
+      unexpectedExpense: z.number().min(0).max(50000).default(2000),
+      delayMonths: z.number().int().min(0).max(12).default(4),
+      burnoutShock: z.boolean().default(false),
+    })
+    .optional(),
+});
+
+export const createOpportunityBookmarkSchema = z.object({
+  externalId: z.string().min(1).max(120),
+  title: z.string().trim().min(2).max(160),
+  provider: z.string().trim().min(1).max(100),
+  category: z.string().trim().min(1).max(40).default("learning"),
+  url: z.string().trim().max(400).default(""),
+  summary: z.string().trim().max(800).default(""),
+  estimatedCost: z.string().trim().max(80).default("Free"),
+  timeCommitment: z.string().trim().max(80).default("Flexible"),
+  matchedSkills: z.array(z.string().trim().max(80)).max(10).default([]),
+  relevanceScore: z.number().int().min(0).max(100).default(75),
+  status: z.enum(["saved", "applied", "dismissed"]).default("saved"),
+  sourceFeedUrl: z.string().nullable().optional(),
+  addAsMilestone: z.boolean().optional(),
+});
+
+export const createCalendarEventSchema = z.object({
+  sourceType: z
+    .enum(["experiment", "milestone", "journal_review", "timeline", "custom"])
+    .default("custom"),
+  sourceId: z.string().nullable().optional(),
+  title: z.string().trim().min(2).max(140),
+  description: z.string().trim().max(1000).default(""),
+  startIso: z.string().min(10),
+  durationMinutes: z.number().int().min(5).max(720).default(45),
+  recurrenceRule: z.string().trim().max(120).default(""),
+});
+

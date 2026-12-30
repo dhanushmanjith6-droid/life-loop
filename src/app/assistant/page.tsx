@@ -5,13 +5,19 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import {
   AlertTriangle,
   ArrowUpRight,
+  BookmarkPlus,
   Bot,
+  CheckCircle2,
   HelpCircle,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   Scale,
   Send,
   Sparkles,
   User,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { AppShell } from "@/components/ui/AppShell";
 import { DisclaimerBanner } from "@/components/ui/DisclaimerBanner";
@@ -23,6 +29,17 @@ const STARTER_PROMPTS = [
   "How can I test starting a freelance business on evenings without risking my emergency savings?",
 ];
 
+interface BrowserSpeechRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 export default function AssistantPage() {
   const [conversations, setConversations] = useState<AiConversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -31,9 +48,24 @@ export default function AssistantPage() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voiceToast, setVoiceToast] = useState<string | null>(null);
+
+  // Voice AI Assistant controls (Web Speech API with graceful feature detection)
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speakReplies, setSpeakReplies] = useState(false);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    if (win.SpeechRecognition || win.webkitSpeechRecognition) {
+      setSpeechSupported(true);
+    }
+
     fetch("/api/assistant")
       .then((r) => r.json())
       .then((d) => {
@@ -42,6 +74,13 @@ export default function AssistantPage() {
         if (list.length > 0) setActiveConvId(list[0].id);
       })
       .finally(() => setLoading(false));
+
+    return () => {
+      recognitionRef.current?.stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
   }, []);
 
   const activeConv =
@@ -51,9 +90,90 @@ export default function AssistantPage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [activeConv?.messages.length]);
 
+  function toggleVoiceDictation() {
+    setError(null);
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setError(
+        "Voice transcription is not supported in this browser. Type your message or use Chrome/Edge for live dictation."
+      );
+      return;
+    }
+
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = "en-US";
+    rec.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0]?.transcript ?? "";
+      }
+      setInput(transcript.trim());
+    };
+    rec.onerror = (ev) => {
+      setListening(false);
+      if (ev.error !== "aborted") {
+        setError(`Voice capture paused (${ev.error}). You can edit or send the transcript below.`);
+      }
+    };
+    rec.onend = () => {
+      setListening(false);
+    };
+    recognitionRef.current = rec;
+    rec.start();
+    setListening(true);
+  }
+
+  function speakText(text: string) {
+    if (!speakReplies || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.slice(0, 600));
+    utterance.rate = 1.02;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function saveVoiceNoteToMemory(noteText: string) {
+    const trimmed = noteText.trim();
+    if (!trimmed) return;
+    setVoiceToast(null);
+    const res = await fetch("/api/memory", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        category: "voice_note",
+        title: `Voice Note: ${trimmed.slice(0, 54)}${trimmed.length > 54 ? "…" : ""}`,
+        content: trimmed,
+        sourceType: "voice_assistant",
+        importance: 4,
+        pinned: false,
+        includeInAi: true,
+      }),
+    });
+    if (res.ok) {
+      setVoiceToast("Saved transcript note to AI Digital Twin Memory.");
+    }
+  }
+
   async function sendMessage(textToSend?: string) {
     const content = (textToSend ?? input).trim();
     if (!content || sending) return;
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+    }
     setError(null);
     setSending(true);
     if (!textToSend) setInput("");
@@ -81,6 +201,9 @@ export default function AssistantPage() {
           : [updated, ...prev];
       });
       setActiveConvId(updated.id);
+      if (data.assistantMessage?.content) {
+        speakText(data.assistantMessage.content);
+      }
     } catch {
       setError("Network error while reaching the AI Decision Assistant.");
     } finally {
@@ -94,7 +217,6 @@ export default function AssistantPage() {
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    // Respect IME composition per Modern Web Guidance
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void sendMessage();
@@ -103,11 +225,51 @@ export default function AssistantPage() {
 
   return (
     <AppShell
-      title="AI Decision Assistant"
-      subtitle="Clarify complex trade-offs, surface hidden risks, and design low-regret next steps grounded in your Life Twin."
+      title="AI Decision & Voice Assistant"
+      subtitle="Discuss life decisions via text or live voice dictation, recall your Digital Twin Memory, and save key insights as notes."
+      actions={
+        <button
+          type="button"
+          aria-pressed={speakReplies}
+          onClick={() => {
+            if (speakReplies && typeof window !== "undefined" && "speechSynthesis" in window) {
+              window.speechSynthesis.cancel();
+            }
+            setSpeakReplies((v) => !v);
+          }}
+          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+            speakReplies
+              ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-100"
+              : "border-white/15 bg-white/5 text-slate-300 hover:bg-white/10"
+          }`}
+        >
+          {speakReplies ? (
+            <>
+              <Volume2 aria-hidden="true" className="h-4 w-4 text-cyan-300" />
+              Voice Replies On
+            </>
+          ) : (
+            <>
+              <VolumeX aria-hidden="true" className="h-4 w-4" />
+              Voice Replies Off
+            </>
+          )}
+        </button>
+      }
     >
       <div className="space-y-5">
         <DisclaimerBanner compact />
+
+        {voiceToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-950/35 px-4 py-2.5 text-xs text-emerald-200"
+          >
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {voiceToast}
+          </div>
+        )}
 
         <div className="grid gap-5 lg:grid-cols-[270px_1fr]">
           {/* Thread History Sidebar */}
@@ -126,7 +288,7 @@ export default function AssistantPage() {
                 <div className="h-24 animate-pulse rounded-xl bg-slate-800/40" />
               ) : conversations.length === 0 ? (
                 <p className="p-2 text-xs text-slate-400">
-                  Your private decision conversations are stored securely here.
+                  Your private decision conversations &amp; voice sessions are saved here.
                 </p>
               ) : (
                 conversations.map((conv) => {
@@ -172,13 +334,12 @@ export default function AssistantPage() {
                     <Bot aria-hidden="true" className="h-7 w-7" />
                   </div>
                   <h2 className="mt-4 text-lg font-bold text-slate-50">
-                    Think through a complex life choice together
+                    Talk or Type Through Complex Life Choices
                   </h2>
                   <p className="mt-1.5 max-w-lg text-xs text-slate-400">
-                    I review your Life Twin constraints, ask clarifying
-                    questions, expose trade-offs and risks, and suggest
-                    practical experiments—without ever pretending to know the
-                    future.
+                    Grounded in your Life Twin profile and approved Digital Twin
+                    Memories. Tap the microphone button below to dictate your
+                    thoughts live and save voice notes.
                   </p>
                   <div className="mt-6 grid w-full max-w-2xl gap-2.5 text-left">
                     {STARTER_PROMPTS.map((prompt) => (
@@ -220,7 +381,6 @@ export default function AssistantPage() {
 
                       {msg.role === "assistant" && msg.structuredMeta && (
                         <div className="space-y-3 pt-1 text-xs">
-                          {/* Trade-offs */}
                           {msg.structuredMeta.tradeoffs &&
                             msg.structuredMeta.tradeoffs.length > 0 && (
                               <div className="rounded-xl border border-cyan-400/20 bg-cyan-950/15 p-3">
@@ -230,26 +390,16 @@ export default function AssistantPage() {
                                 </p>
                                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                                   {msg.structuredMeta.tradeoffs.map((t, i) => (
-                                    <div
-                                      key={i}
-                                      className="rounded-lg bg-slate-950/70 p-2.5"
-                                    >
-                                      <p className="font-semibold text-slate-100">
-                                        {t.option}
-                                      </p>
-                                      <p className="mt-1 text-emerald-300">
-                                        + {t.upside}
-                                      </p>
-                                      <p className="mt-0.5 text-rose-300">
-                                        − {t.downside}
-                                      </p>
+                                    <div key={i} className="rounded-lg bg-slate-950/70 p-2.5">
+                                      <p className="font-semibold text-slate-100">{t.option}</p>
+                                      <p className="mt-1 text-emerald-300">+ {t.upside}</p>
+                                      <p className="mt-0.5 text-rose-300">− {t.downside}</p>
                                     </div>
                                   ))}
                                 </div>
                               </div>
                             )}
 
-                          {/* Risks & Next Steps */}
                           <div className="grid gap-2.5 sm:grid-cols-2">
                             {msg.structuredMeta.risks &&
                               msg.structuredMeta.risks.length > 0 && (
@@ -280,39 +430,38 @@ export default function AssistantPage() {
                               )}
                           </div>
 
-                          {/* Follow-up Questions */}
                           {msg.structuredMeta.followUpQuestions &&
                             msg.structuredMeta.followUpQuestions.length > 0 && (
                               <div className="rounded-xl border border-purple-400/20 bg-purple-950/20 p-3">
                                 <p className="inline-flex items-center gap-1 font-semibold text-purple-300">
                                   <HelpCircle aria-hidden="true" className="h-3.5 w-3.5" />
-                                  Clarifying Follow-Up Questions (Click to Answer)
+                                  Clarifying Follow-Up Questions
                                 </p>
                                 <div className="mt-2 flex flex-wrap gap-1.5">
-                                  {msg.structuredMeta.followUpQuestions.map(
-                                    (q, i) => (
-                                      <button
-                                        key={i}
-                                        type="button"
-                                        onClick={() =>
-                                          setInput(`Regarding "${q}": `)
-                                        }
-                                        className="rounded-lg border border-purple-400/30 bg-white/5 px-2.5 py-1.5 text-left text-[11px] text-purple-100 hover:bg-purple-500/20"
-                                      >
-                                        {q}
-                                      </button>
-                                    )
-                                  )}
+                                  {msg.structuredMeta.followUpQuestions.map((q, i) => (
+                                    <button
+                                      key={i}
+                                      type="button"
+                                      onClick={() => setInput(`Regarding "${q}": `)}
+                                      className="rounded-lg border border-purple-400/30 bg-white/5 px-2.5 py-1.5 text-left text-[11px] text-purple-100 hover:bg-purple-500/20"
+                                    >
+                                      {q}
+                                    </button>
+                                  ))}
                                 </div>
                               </div>
                             )}
 
-                          {/* Link to What-If Simulator */}
-                          {msg.structuredMeta.suggestedSimulationPrompt && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
-                              <span className="text-[11px] text-slate-400">
-                                {msg.structuredMeta.epistemicNote}
-                              </span>
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
+                            <button
+                              type="button"
+                              onClick={() => void saveVoiceNoteToMemory(msg.content)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-purple-400/30 bg-purple-500/15 px-2.5 py-1.5 font-semibold text-purple-200 hover:bg-purple-500/25"
+                            >
+                              <BookmarkPlus aria-hidden="true" className="h-3.5 w-3.5" />
+                              Save Insight to Twin Memory
+                            </button>
+                            {msg.structuredMeta.suggestedSimulationPrompt && (
                               <Link
                                 href={`/simulator?prompt=${encodeURIComponent(
                                   msg.structuredMeta.suggestedSimulationPrompt
@@ -323,8 +472,8 @@ export default function AssistantPage() {
                                 Run in What-If Simulator
                                 <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
                               </Link>
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -341,39 +490,78 @@ export default function AssistantPage() {
             </div>
 
             {error && (
-              <div
-                role="alert"
-                className="mt-3 rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-200"
-              >
+              <div role="alert" className="mt-3 rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-200">
                 {error}
               </div>
             )}
 
+            {/* Composer with Live Voice Dictation & Save Voice Note */}
             <form
               onSubmit={handleSubmit}
-              className="mt-4 flex items-end gap-2.5 border-t border-white/10 pt-4"
+              className="mt-4 space-y-2 border-t border-white/10 pt-4"
             >
-              <label htmlFor="assistant-input" className="visually-hidden">
-                Ask the AI Decision Assistant
-              </label>
-              <textarea
-                id="assistant-input"
-                rows={2}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="Describe a decision, trade-off, or answer one of the follow-up questions... (Enter to send)"
-                className="min-h-[52px] flex-1 rounded-2xl border border-indigo-400/30 bg-[#050a1c] px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
-              />
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label="Send message"
-                className="inline-flex min-h-[52px] items-center gap-1.5 rounded-2xl bg-gradient-to-r from-purple-500 to-cyan-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:brightness-110 disabled:opacity-50"
-              >
-                <Send aria-hidden="true" className="h-4 w-4" />
-                {sending ? "Thinking..." : "Send"}
-              </button>
+              {listening && (
+                <p role="status" aria-live="polite" className="flex items-center gap-2 text-xs font-semibold text-rose-300">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                  Listening live — speak your decision thoughts, then click Send or Save Voice Note.
+                </p>
+              )}
+              <div className="flex items-end gap-2">
+                <button
+                  type="button"
+                  aria-pressed={listening}
+                  aria-label={listening ? "Stop voice dictation" : "Start voice dictation"}
+                  onClick={toggleVoiceDictation}
+                  className={`flex min-h-[52px] min-w-[52px] items-center justify-center rounded-2xl border transition ${
+                    listening
+                      ? "border-rose-400 bg-rose-500/25 text-rose-200"
+                      : speechSupported
+                        ? "border-cyan-400/35 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                        : "border-white/15 bg-white/5 text-slate-400"
+                  }`}
+                >
+                  {listening ? (
+                    <MicOff aria-hidden="true" className="h-5 w-5" />
+                  ) : (
+                    <Mic aria-hidden="true" className="h-5 w-5" />
+                  )}
+                </button>
+
+                <label htmlFor="assistant-input" className="visually-hidden">
+                  Ask the AI Decision Assistant by text or voice
+                </label>
+                <textarea
+                  id="assistant-input"
+                  rows={2}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Type or tap the mic to dictate a decision... (Enter to send)"
+                  className="min-h-[52px] flex-1 rounded-2xl border border-indigo-400/30 bg-[#050a1c] px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400"
+                />
+
+                {input.trim().length >= 8 && (
+                  <button
+                    type="button"
+                    onClick={() => void saveVoiceNoteToMemory(input)}
+                    aria-label="Save current transcript as voice note in memory"
+                    className="hidden min-h-[52px] items-center gap-1.5 rounded-2xl border border-purple-400/35 bg-purple-500/15 px-3.5 text-xs font-semibold text-purple-200 hover:bg-purple-500/25 sm:inline-flex"
+                  >
+                    <BookmarkPlus aria-hidden="true" className="h-4 w-4" />
+                    Save Note
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={sending || !input.trim()}
+                  aria-label="Send message"
+                  className="inline-flex min-h-[52px] items-center gap-1.5 rounded-2xl bg-gradient-to-r from-purple-500 to-cyan-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:brightness-110 disabled:opacity-50"
+                >
+                  <Send aria-hidden="true" className="h-4 w-4" />
+                  {sending ? "Thinking..." : "Send"}
+                </button>
+              </div>
             </form>
           </section>
         </div>

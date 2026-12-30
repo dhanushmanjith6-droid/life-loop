@@ -9,6 +9,7 @@ import type {
   SimulationVariables,
   TimelineHorizonKey,
   TimelineMilestone,
+  TwinMemoryItem,
 } from "@/types/lifeloop";
 import { SIMULATION_DISCLAIMER } from "@/lib/db/defaults";
 import {
@@ -258,7 +259,8 @@ const GEMINI_SIMULATION_JSON_SCHEMA: Record<string, unknown> = {
 
 function buildProfileContextForAi(
   profile: LifeProfile,
-  privacy: PrivacySettings
+  privacy: PrivacySettings,
+  memories: TwinMemoryItem[] = []
 ): string {
   if (!privacy.shareProfileWithAi) {
     return "User chose not to share detailed personal profile context. Use only the stated What-If question and simulation variables.";
@@ -282,6 +284,15 @@ function buildProfileContextForAi(
     );
   } else {
     lines.push("Financial details withheld by user privacy settings.");
+  }
+
+  const activeMemories = memories.filter((m) => m.includeInAi).slice(0, 8);
+  if (activeMemories.length > 0) {
+    lines.push(
+      `AI Digital Twin Memories (User-Approved):\n${activeMemories
+        .map((m) => `- [${m.category}] ${m.title}: ${m.content}`)
+        .join("\n")}`
+    );
   }
 
   return lines.join("\n");
@@ -1339,6 +1350,7 @@ export async function generateLifeSimulation(params: {
   userId: string;
   profile: LifeProfile;
   privacy: PrivacySettings;
+  memories?: TwinMemoryItem[];
   question: string;
   category: string;
   variables: SimulationVariables;
@@ -1357,7 +1369,8 @@ export async function generateLifeSimulation(params: {
     try {
       const profileContext = buildProfileContextForAi(
         params.profile,
-        params.privacy
+        params.privacy,
+        params.memories ?? []
       );
       const systemInstruction = [
         "You are LIFELOOP's structured life decision simulation engine.",

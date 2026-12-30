@@ -7,6 +7,7 @@ import {
   listConversations,
   listExperiments,
   listSimulations,
+  listTwinMemories,
   upsertConversationTurn,
 } from "@/lib/db/repository";
 import { handleApiError, okJson } from "@/lib/http/response";
@@ -29,13 +30,14 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = assistantMessageSchema.parse(body);
 
-    const [profile, privacy, simulations, experiments, conversations] =
+    const [profile, privacy, simulations, experiments, conversations, memories] =
       await Promise.all([
         getOrCreateLifeProfile(user.id, user.displayName),
         getOrCreatePrivacySettings(user.id),
         listSimulations(user.id),
         listExperiments(user.id),
         listConversations(user.id),
+        listTwinMemories(user.id),
       ]);
 
     const existingConv = parsed.conversationId
@@ -47,6 +49,7 @@ export async function POST(request: Request) {
       privacy,
       simulations,
       experiments,
+      memories,
       conversation: existingConv,
       userMessage: parsed.message,
       forceDevMode: parsed.forceDevMode,

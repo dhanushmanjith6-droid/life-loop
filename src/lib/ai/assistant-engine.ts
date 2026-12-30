@@ -7,6 +7,7 @@ import type {
   LifeProfile,
   PrivacySettings,
   Simulation,
+  TwinMemoryItem,
 } from "@/types/lifeloop";
 import { getWeeklyAvailableHours } from "@/lib/scoring/calculator";
 import { getRuntimeAiMode } from "@/lib/supabase/config";
@@ -75,6 +76,7 @@ function buildDevelopmentAssistantReply(params: {
   profile: LifeProfile;
   simulations: Simulation[];
   experiments: LifeExperiment[];
+  memories: TwinMemoryItem[];
 }): RawAssistantReply {
   const weeklyHrs = getWeeklyAvailableHours(params.profile);
   const currency = params.profile.financial.currency || "USD";
@@ -82,6 +84,7 @@ function buildDevelopmentAssistantReply(params: {
   const activeExpCount = params.experiments.filter(
     (e) => e.status === "active"
   ).length;
+  const activeMemories = params.memories.filter((m) => m.includeInAi).slice(0, 3);
   const lower = params.userMessage.toLowerCase();
 
   const focusHint = lower.includes("move") || lower.includes("city")
@@ -98,8 +101,13 @@ function buildDevelopmentAssistantReply(params: {
     ? ` Looking at your latest simulation ("${latestSim.title}"), you already have ${latestSim.scenarios.length} modeled trajectories to stress-test.`
     : "";
 
+  const memoryReference =
+    activeMemories.length > 0
+      ? ` I am also keeping your approved Digital Twin memories in view (${activeMemories.map((m) => `"${m.title}"`).join(", ")}).`
+      : "";
+
   return {
-    content: `Let's unpack your decision through the lens of ${focusHint}. Based on your Life Twin (${weeklyHrs} available hrs/week, ${params.profile.preferences.riskTolerance} risk tolerance, ${params.profile.skills.length} tracked skills${activeExpCount > 0 ? `, and ${activeExpCount} active life experiment(s)` : ""}), the smartest move is rarely an irreversible leap before running a small reality check.${simReference} Rather than trying to predict a guaranteed winner, let's clarify what constraints are non-negotiable and which assumptions can be tested cheaply in the next 30 days.`,
+    content: `Let's unpack your decision through the lens of ${focusHint}. Based on your Life Twin (${weeklyHrs} available hrs/week, ${params.profile.preferences.riskTolerance} risk tolerance, ${params.profile.skills.length} tracked skills${activeExpCount > 0 ? `, and ${activeExpCount} active life experiment(s)` : ""}), the smartest move is rarely an irreversible leap before running a small reality check.${simReference}${memoryReference} Rather than trying to predict a guaranteed winner, let's clarify what constraints are non-negotiable and which assumptions can be tested cheaply in the next 30 days.`,
     followUpQuestions: [
       `What is your hard floor for financial runway (in ${currency} or months of expenses) that you refuse to dip below?`,
       "Which part of this decision feels reversible within 90 days, and which part would be hard to undo?",
@@ -141,6 +149,7 @@ export async function generateDecisionAssistantReply(params: {
   privacy: PrivacySettings;
   simulations: Simulation[];
   experiments: LifeExperiment[];
+  memories?: TwinMemoryItem[];
   conversation: AiConversation | null;
   userMessage: string;
   forceDevMode?: boolean;
@@ -154,6 +163,7 @@ export async function generateDecisionAssistantReply(params: {
   let aiMode: AiMode = requestedMode;
   let interactionId: string | null = params.conversation?.lastInteractionId ?? null;
   let reply: RawAssistantReply | null = null;
+  const enabledMemories = (params.memories ?? []).filter((m) => m.includeInAi).slice(0, 8);
 
   if (requestedMode === "live") {
     try {
@@ -165,6 +175,13 @@ export async function generateDecisionAssistantReply(params: {
         params.privacy.shareProfileWithAi && params.privacy.shareFinancialBandsWithAi
           ? `Financials (${params.profile.financial.currency}): Savings=${params.profile.financial.currentSavings}, MonthlyIncome=${params.profile.financial.monthlyIncome}, MonthlyExpenses=${params.profile.financial.monthlyExpenses}, TargetSavings=${params.profile.financial.monthlySavingsTarget}`
           : "Financials withheld.";
+
+      const memorySummary =
+        params.privacy.shareProfileWithAi && enabledMemories.length > 0
+          ? `Digital Twin Memories (User-Approved):\n${enabledMemories
+              .map((m) => `- [${m.category}] ${m.title}: ${m.content}`)
+              .join("\n")}`
+          : "No custom Digital Twin memories shared.";
 
       const historySummary =
         params.privacy.allowScenarioHistoryContext && params.simulations.length > 0
@@ -195,6 +212,7 @@ export async function generateDecisionAssistantReply(params: {
       const input = [
         profileSummary,
         financialSummary,
+        memorySummary,
         historySummary,
         recentHistoryText ? `RECENT CONVERSATION:\n${recentHistoryText}` : "",
         `USER MESSAGE:\n${params.userMessage}`,
@@ -228,6 +246,7 @@ export async function generateDecisionAssistantReply(params: {
       profile: params.profile,
       simulations: params.simulations,
       experiments: params.experiments,
+      memories: enabledMemories,
     });
   }
 

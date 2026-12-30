@@ -4,15 +4,19 @@ import path from "node:path";
 import type {
   AiConversation,
   AiMessage,
+  CalendarEventItem,
+  DecisionJournalEntry,
   ExperimentLog,
   LifeExperiment,
   LifeProfile,
+  OpportunityBookmark,
   PrivacySettings,
   ProgressMilestone,
   SavingsEntry,
   Scenario,
   SensitiveFinancialData,
   Simulation,
+  TwinMemoryItem,
 } from "@/types/lifeloop";
 import {
   decryptSensitivePayload,
@@ -996,16 +1000,31 @@ export async function updatePrivacySettings(
 }
 
 export async function exportAllUserData(userId: string) {
-  const [profile, simulations, experiments, conversations, milestones, savings, privacy] =
-    await Promise.all([
-      getOrCreateLifeProfile(userId),
-      listSimulations(userId),
-      listExperiments(userId),
-      listConversations(userId),
-      listMilestones(userId),
-      listSavingsEntries(userId),
-      getOrCreatePrivacySettings(userId),
-    ]);
+  const [
+    profile,
+    simulations,
+    experiments,
+    conversations,
+    milestones,
+    savings,
+    privacy,
+    twinMemories,
+    journalEntries,
+    opportunityBookmarks,
+    calendarEvents,
+  ] = await Promise.all([
+    getOrCreateLifeProfile(userId),
+    listSimulations(userId),
+    listExperiments(userId),
+    listConversations(userId),
+    listMilestones(userId),
+    listSavingsEntries(userId),
+    getOrCreatePrivacySettings(userId),
+    listTwinMemories(userId),
+    listJournalEntries(userId),
+    listOpportunityBookmarks(userId),
+    listCalendarEvents(userId),
+  ]);
 
   await updatePrivacySettings(userId, { lastExportAt: new Date().toISOString() });
 
@@ -1013,13 +1032,17 @@ export async function exportAllUserData(userId: string) {
     exportedAt: new Date().toISOString(),
     application: "LIFELOOP — AI Personal Life Simulator",
     privacyNotice:
-      "This export contains your private Life Twin, simulations, experiments, and conversations. Store securely.",
+      "This export contains your private Life Twin, simulations, experiments, memories, decision journal, calendar events, and conversations. Store securely.",
     profile,
     simulations,
     experiments,
     conversations,
     milestones,
     savingsEntries: savings,
+    twinMemories,
+    journalEntries,
+    opportunityBookmarks,
+    calendarEvents,
     privacySettings: privacy,
   };
 }
@@ -1060,6 +1083,10 @@ export async function purgeAllUserData(userId: string): Promise<void> {
     if (!supabase) throw new Error("Supabase client unavailable.");
 
     // Delete all user-scoped records (RLS guarantees scope to auth.uid())
+    await supabase.from("twin_memories").delete().eq("user_id", userId);
+    await supabase.from("decision_journal_entries").delete().eq("user_id", userId);
+    await supabase.from("opportunity_bookmarks").delete().eq("user_id", userId);
+    await supabase.from("calendar_events").delete().eq("user_id", userId);
     await supabase.from("experiment_logs").delete().eq("user_id", userId);
     await supabase.from("experiments").delete().eq("user_id", userId);
     await supabase.from("ai_messages").delete().eq("user_id", userId);
@@ -1101,10 +1128,511 @@ export async function purgeAllUserData(userId: string): Promise<void> {
     store.privacySettings = store.privacySettings.filter(
       (p) => p.userId !== userId
     );
+    store.twinMemories = store.twinMemories.filter((m) => m.userId !== userId);
+    store.journalEntries = store.journalEntries.filter((j) => j.userId !== userId);
+    store.opportunityBookmarks = store.opportunityBookmarks.filter(
+      (b) => b.userId !== userId
+    );
+    store.calendarEvents = store.calendarEvents.filter((c) => c.userId !== userId);
   });
 
   const uploadDir = path.join(process.cwd(), "data", "private-uploads", userId);
   if (fs.existsSync(uploadDir)) {
     fs.rmSync(uploadDir, { recursive: true, force: true });
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  AI DIGITAL TWIN MEMORY (User-Controlled)                                  */
+/* -------------------------------------------------------------------------- */
+export async function listTwinMemories(userId: string): Promise<TwinMemoryItem[]> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { data, error } = await supabase
+      .from("twin_memories")
+      .select("*")
+      .eq("user_id", userId)
+      .order("pinned", { ascending: false })
+      .order("updated_at", { ascending: false });
+    if (error) throw new Error(`Failed to list twin memories: ${error.message}`);
+    return (data ?? []).map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      category: r.category as TwinMemoryItem["category"],
+      title: String(r.title),
+      content: String(r.content),
+      sourceType: String(r.source_type ?? "manual"),
+      sourceId: (r.source_id as string | null) ?? null,
+      importance: Number(r.importance ?? 3),
+      pinned: Boolean(r.pinned),
+      includeInAi: Boolean(r.include_in_ai),
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    }));
+  }
+
+  return readLocalDb()
+    .twinMemories.filter((m) => m.userId === userId)
+    .sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+}
+
+export async function createTwinMemory(
+  memory: TwinMemoryItem
+): Promise<TwinMemoryItem> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { error } = await supabase.from("twin_memories").insert({
+      id: memory.id,
+      user_id: memory.userId,
+      category: memory.category,
+      title: memory.title,
+      content: memory.content,
+      source_type: memory.sourceType,
+      source_id: memory.sourceId,
+      importance: memory.importance,
+      pinned: memory.pinned,
+      include_in_ai: memory.includeInAi,
+    });
+    if (error) throw new Error(`Failed to create memory: ${error.message}`);
+    return memory;
+  }
+
+  mutateLocalDb((store) => {
+    store.twinMemories.unshift(memory);
+  });
+  return memory;
+}
+
+export async function updateTwinMemory(
+  userId: string,
+  memoryId: string,
+  patch: Partial<
+    Pick<
+      TwinMemoryItem,
+      "title" | "content" | "category" | "importance" | "pinned" | "includeInAi"
+    >
+  >
+): Promise<TwinMemoryItem | null> {
+  const now = new Date().toISOString();
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const payload: Record<string, unknown> = {};
+    if (patch.title !== undefined) payload.title = patch.title;
+    if (patch.content !== undefined) payload.content = patch.content;
+    if (patch.category !== undefined) payload.category = patch.category;
+    if (patch.importance !== undefined) payload.importance = patch.importance;
+    if (patch.pinned !== undefined) payload.pinned = patch.pinned;
+    if (patch.includeInAi !== undefined) payload.include_in_ai = patch.includeInAi;
+
+    const { data, error } = await supabase
+      .from("twin_memories")
+      .update(payload)
+      .eq("id", memoryId)
+      .eq("user_id", userId)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(`Failed to update memory: ${error.message}`);
+    if (!data) return null;
+    return {
+      id: String(data.id),
+      userId: String(data.user_id),
+      category: data.category as TwinMemoryItem["category"],
+      title: String(data.title),
+      content: String(data.content),
+      sourceType: String(data.source_type ?? "manual"),
+      sourceId: (data.source_id as string | null) ?? null,
+      importance: Number(data.importance ?? 3),
+      pinned: Boolean(data.pinned),
+      includeInAi: Boolean(data.include_in_ai),
+      createdAt: String(data.created_at),
+      updatedAt: String(data.updated_at),
+    };
+  }
+
+  return mutateLocalDb((store) => {
+    const item = store.twinMemories.find(
+      (m) => m.id === memoryId && m.userId === userId
+    );
+    if (!item) return null;
+    Object.assign(item, patch, { updatedAt: now });
+    return item;
+  });
+}
+
+export async function deleteTwinMemory(
+  userId: string,
+  memoryId: string
+): Promise<boolean> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { error } = await supabase
+      .from("twin_memories")
+      .delete()
+      .eq("id", memoryId)
+      .eq("user_id", userId);
+    if (error) throw new Error(`Failed to delete memory: ${error.message}`);
+    return true;
+  }
+
+  return mutateLocalDb((store) => {
+    const before = store.twinMemories.length;
+    store.twinMemories = store.twinMemories.filter(
+      (m) => !(m.id === memoryId && m.userId === userId)
+    );
+    return store.twinMemories.length < before;
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  DECISION JOURNAL                                                          */
+/* -------------------------------------------------------------------------- */
+export async function listJournalEntries(
+  userId: string
+): Promise<DecisionJournalEntry[]> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { data, error } = await supabase
+      .from("decision_journal_entries")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(`Failed to list journal entries: ${error.message}`);
+    return (data ?? []).map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      linkedSimulationId: (r.linked_simulation_id as string | null) ?? null,
+      linkedScenarioId: (r.linked_scenario_id as string | null) ?? null,
+      title: String(r.title),
+      decisionMade: String(r.decision_made),
+      rationale: String(r.rationale),
+      expectedOutcome: String(r.expected_outcome ?? ""),
+      assumptions: (r.assumptions as string[]) ?? [],
+      confidenceLevel: Number(r.confidence_level ?? 65),
+      reviewDate: (r.review_date as string | null) ?? null,
+      status: r.status as DecisionJournalEntry["status"],
+      actualOutcome: String(r.actual_outcome ?? ""),
+      lessonsLearned: String(r.lessons_learned ?? ""),
+      outcomeRating: r.outcome_rating != null ? Number(r.outcome_rating) : null,
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+    }));
+  }
+
+  return readLocalDb()
+    .journalEntries.filter((e) => e.userId === userId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createJournalEntry(
+  entry: DecisionJournalEntry
+): Promise<DecisionJournalEntry> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { error } = await supabase.from("decision_journal_entries").insert({
+      id: entry.id,
+      user_id: entry.userId,
+      linked_simulation_id: entry.linkedSimulationId,
+      linked_scenario_id: entry.linkedScenarioId,
+      title: entry.title,
+      decision_made: entry.decisionMade,
+      rationale: entry.rationale,
+      expected_outcome: entry.expectedOutcome,
+      assumptions: entry.assumptions,
+      confidence_level: entry.confidenceLevel,
+      review_date: entry.reviewDate,
+      status: entry.status,
+      actual_outcome: entry.actualOutcome,
+      lessons_learned: entry.lessonsLearned,
+      outcome_rating: entry.outcomeRating,
+    });
+    if (error) throw new Error(`Failed to create journal entry: ${error.message}`);
+    return entry;
+  }
+
+  mutateLocalDb((store) => {
+    store.journalEntries.unshift(entry);
+  });
+  return entry;
+}
+
+export async function updateJournalEntry(
+  userId: string,
+  entryId: string,
+  patch: Partial<
+    Pick<
+      DecisionJournalEntry,
+      "status" | "actualOutcome" | "lessonsLearned" | "outcomeRating"
+    >
+  >
+): Promise<DecisionJournalEntry | null> {
+  const now = new Date().toISOString();
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const payload: Record<string, unknown> = {};
+    if (patch.status !== undefined) payload.status = patch.status;
+    if (patch.actualOutcome !== undefined) payload.actual_outcome = patch.actualOutcome;
+    if (patch.lessonsLearned !== undefined) payload.lessons_learned = patch.lessonsLearned;
+    if (patch.outcomeRating !== undefined) payload.outcome_rating = patch.outcomeRating;
+
+    const { data, error } = await supabase
+      .from("decision_journal_entries")
+      .update(payload)
+      .eq("id", entryId)
+      .eq("user_id", userId)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(`Failed to update journal entry: ${error.message}`);
+    if (!data) return null;
+    return {
+      id: String(data.id),
+      userId: String(data.user_id),
+      linkedSimulationId: (data.linked_simulation_id as string | null) ?? null,
+      linkedScenarioId: (data.linked_scenario_id as string | null) ?? null,
+      title: String(data.title),
+      decisionMade: String(data.decision_made),
+      rationale: String(data.rationale),
+      expectedOutcome: String(data.expected_outcome ?? ""),
+      assumptions: (data.assumptions as string[]) ?? [],
+      confidenceLevel: Number(data.confidence_level ?? 65),
+      reviewDate: (data.review_date as string | null) ?? null,
+      status: data.status as DecisionJournalEntry["status"],
+      actualOutcome: String(data.actual_outcome ?? ""),
+      lessonsLearned: String(data.lessons_learned ?? ""),
+      outcomeRating: data.outcome_rating != null ? Number(data.outcome_rating) : null,
+      createdAt: String(data.created_at),
+      updatedAt: String(data.updated_at),
+    };
+  }
+
+  return mutateLocalDb((store) => {
+    const entry = store.journalEntries.find(
+      (e) => e.id === entryId && e.userId === userId
+    );
+    if (!entry) return null;
+    Object.assign(entry, patch, { updatedAt: now });
+    return entry;
+  });
+}
+
+export async function deleteJournalEntry(
+  userId: string,
+  entryId: string
+): Promise<boolean> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { error } = await supabase
+      .from("decision_journal_entries")
+      .delete()
+      .eq("id", entryId)
+      .eq("user_id", userId);
+    if (error) throw new Error(`Failed to delete journal entry: ${error.message}`);
+    return true;
+  }
+
+  return mutateLocalDb((store) => {
+    const before = store.journalEntries.length;
+    store.journalEntries = store.journalEntries.filter(
+      (e) => !(e.id === entryId && e.userId === userId)
+    );
+    return store.journalEntries.length < before;
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  OPPORTUNITY RADAR BOOKMARKS                                               */
+/* -------------------------------------------------------------------------- */
+export async function listOpportunityBookmarks(
+  userId: string
+): Promise<OpportunityBookmark[]> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { data, error } = await supabase
+      .from("opportunity_bookmarks")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+    if (error)
+      throw new Error(`Failed to list opportunity bookmarks: ${error.message}`);
+    return (data ?? []).map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      externalId: String(r.external_id),
+      title: String(r.title),
+      provider: String(r.provider),
+      category: String(r.category),
+      url: String(r.url ?? ""),
+      summary: String(r.summary ?? ""),
+      estimatedCost: String(r.estimated_cost ?? ""),
+      timeCommitment: String(r.time_commitment ?? ""),
+      matchedSkills: (r.matched_skills as string[]) ?? [],
+      relevanceScore: Number(r.relevance_score ?? 70),
+      status: r.status as OpportunityBookmark["status"],
+      sourceFeedUrl: (r.source_feed_url as string | null) ?? null,
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  return readLocalDb()
+    .opportunityBookmarks.filter((b) => b.userId === userId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function saveOpportunityBookmark(
+  bookmark: OpportunityBookmark
+): Promise<OpportunityBookmark> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { error } = await supabase.from("opportunity_bookmarks").insert({
+      id: bookmark.id,
+      user_id: bookmark.userId,
+      external_id: bookmark.externalId,
+      title: bookmark.title,
+      provider: bookmark.provider,
+      category: bookmark.category,
+      url: bookmark.url,
+      summary: bookmark.summary,
+      estimated_cost: bookmark.estimatedCost,
+      time_commitment: bookmark.timeCommitment,
+      matched_skills: bookmark.matchedSkills,
+      relevance_score: bookmark.relevanceScore,
+      status: bookmark.status,
+      source_feed_url: bookmark.sourceFeedUrl,
+    });
+    if (error)
+      throw new Error(`Failed to save opportunity bookmark: ${error.message}`);
+    return bookmark;
+  }
+
+  mutateLocalDb((store) => {
+    const idx = store.opportunityBookmarks.findIndex(
+      (b) => b.userId === bookmark.userId && b.externalId === bookmark.externalId
+    );
+    if (idx >= 0) store.opportunityBookmarks[idx] = bookmark;
+    else store.opportunityBookmarks.unshift(bookmark);
+  });
+  return bookmark;
+}
+
+export async function deleteOpportunityBookmark(
+  userId: string,
+  bookmarkId: string
+): Promise<boolean> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { error } = await supabase
+      .from("opportunity_bookmarks")
+      .delete()
+      .eq("id", bookmarkId)
+      .eq("user_id", userId);
+    if (error) throw new Error(`Failed to remove bookmark: ${error.message}`);
+    return true;
+  }
+
+  return mutateLocalDb((store) => {
+    const before = store.opportunityBookmarks.length;
+    store.opportunityBookmarks = store.opportunityBookmarks.filter(
+      (b) => !(b.id === bookmarkId && b.userId === userId)
+    );
+    return store.opportunityBookmarks.length < before;
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  CALENDAR INTEGRATION EVENTS                                               */
+/* -------------------------------------------------------------------------- */
+export async function listCalendarEvents(
+  userId: string
+): Promise<CalendarEventItem[]> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { data, error } = await supabase
+      .from("calendar_events")
+      .select("*")
+      .eq("user_id", userId)
+      .order("start_iso", { ascending: true });
+    if (error) throw new Error(`Failed to list calendar events: ${error.message}`);
+    return (data ?? []).map((r) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      sourceType: r.source_type as CalendarEventItem["sourceType"],
+      sourceId: (r.source_id as string | null) ?? null,
+      title: String(r.title),
+      description: String(r.description ?? ""),
+      startIso: String(r.start_iso),
+      durationMinutes: Number(r.duration_minutes ?? 45),
+      recurrenceRule: String(r.recurrence_rule ?? ""),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  return readLocalDb()
+    .calendarEvents.filter((c) => c.userId === userId)
+    .sort((a, b) => a.startIso.localeCompare(b.startIso));
+}
+
+export async function createCalendarEvent(
+  event: CalendarEventItem
+): Promise<CalendarEventItem> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { error } = await supabase.from("calendar_events").insert({
+      id: event.id,
+      user_id: event.userId,
+      source_type: event.sourceType,
+      source_id: event.sourceId,
+      title: event.title,
+      description: event.description,
+      start_iso: event.startIso,
+      duration_minutes: event.durationMinutes,
+      recurrence_rule: event.recurrenceRule,
+    });
+    if (error) throw new Error(`Failed to create calendar event: ${error.message}`);
+    return event;
+  }
+
+  mutateLocalDb((store) => {
+    store.calendarEvents.push(event);
+  });
+  return event;
+}
+
+export async function deleteCalendarEvent(
+  userId: string,
+  eventId: string
+): Promise<boolean> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) throw new Error("Supabase client unavailable.");
+    const { error } = await supabase
+      .from("calendar_events")
+      .delete()
+      .eq("id", eventId)
+      .eq("user_id", userId);
+    if (error) throw new Error(`Failed to delete calendar event: ${error.message}`);
+    return true;
+  }
+
+  return mutateLocalDb((store) => {
+    const before = store.calendarEvents.length;
+    store.calendarEvents = store.calendarEvents.filter(
+      (c) => !(c.id === eventId && c.userId === userId)
+    );
+    return store.calendarEvents.length < before;
+  });
 }

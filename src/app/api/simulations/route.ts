@@ -4,6 +4,7 @@ import {
   getOrCreateLifeProfile,
   getOrCreatePrivacySettings,
   listSimulations,
+  listTwinMemories,
   saveSimulation,
 } from "@/lib/db/repository";
 import { handleApiError, okJson } from "@/lib/http/response";
@@ -25,15 +26,17 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = createSimulationSchema.parse(body);
 
-    const [profile, privacy] = await Promise.all([
+    const [profile, privacy, memories] = await Promise.all([
       getOrCreateLifeProfile(user.id, user.displayName),
       getOrCreatePrivacySettings(user.id),
+      listTwinMemories(user.id),
     ]);
 
     const simulation = await generateLifeSimulation({
       userId: user.id,
       profile,
       privacy,
+      memories,
       question: parsed.question,
       category: parsed.category,
       variables: parsed.variables,

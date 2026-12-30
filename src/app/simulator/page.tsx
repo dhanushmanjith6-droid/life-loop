@@ -396,6 +396,18 @@ function SimulatorContent() {
                 <GitFork aria-hidden="true" className="h-4 w-4" />
                 Visual Future Timeline
               </Link>
+              <Link
+                href={`/future-map?simId=${activeSimulation.id}`}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/20 px-4 py-2 text-xs font-semibold text-indigo-100 hover:bg-indigo-500/30"
+              >
+                Interactive Future Map
+              </Link>
+              <Link
+                href={`/lab?simId=${activeSimulation.id}`}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-4 py-2 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/30"
+              >
+                Monte Carlo &amp; Stress Lab
+              </Link>
             </div>
           </div>
 
