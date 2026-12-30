@@ -1,0 +1,162 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --ll-navy-void: #040714;
+  --ll-navy-deep: #090f24;
+  --ll-navy-panel: #101936;
+  --ll-navy-border: #1e2d5c;
+  --ll-purple: #8b5cf6;
+  --ll-purple-bright: #a855f7;
+  --ll-cyan: #06b6d4;
+  --ll-cyan-bright: #22d3ee;
+  --ll-white: #f8fafc;
+  --ll-muted: #94a3b8;
+
+  --ll-scrollbar-track: #090f24;
+  --ll-scrollbar-thumb: #3b4b7a;
+  accent-color: #22d3ee;
+  scrollbar-color: var(--ll-scrollbar-thumb) var(--ll-scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: var(--ll-scrollbar-track);
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--ll-scrollbar-thumb);
+    border-radius: 999px;
+  }
+}
+
+html,
+body {
+  background-color: var(--ll-navy-void);
+  color: var(--ll-white);
+  font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  min-height: 100%;
+  scroll-padding-top: 5rem;
+}
+
+.font-mono-telemetry {
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Futuristic neural atmospheric backdrop */
+.ll-bg-cosmos {
+  background-color: var(--ll-navy-void);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(139, 92, 246, 0.22), transparent 60%),
+    radial-gradient(ellipse 65% 45% at 88% 5%, rgba(6, 182, 212, 0.18), transparent 55%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(139, 92, 246, 0.12), transparent 60%);
+}
+
+.ll-grid-overlay {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+.ll-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(16, 25, 54, 0.86) 0%,
+    rgba(9, 15, 36, 0.92) 100%
+  );
+  border: 1px solid rgba(139, 92, 246, 0.22);
+  box-shadow:
+    0 18px 44px -22px rgba(2, 6, 23, 0.9),
+    inset 0 1px 0 0 rgba(248, 250, 252, 0.06);
+  backdrop-filter: blur(14px);
+}
+
+.ll-glass-cyan {
+  background: linear-gradient(
+    145deg,
+    rgba(12, 26, 52, 0.88) 0%,
+    rgba(7, 15, 34, 0.94) 100%
+  );
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  box-shadow:
+    0 18px 40px -22px rgba(6, 182, 212, 0.28),
+    inset 0 1px 0 0 rgba(34, 211, 238, 0.1);
+}
+
+/* High-contrast accessible focus ring */
+:where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+/* Non-intrusive form validation after user interaction */
+input:user-invalid,
+textarea:user-invalid,
+select:user-invalid {
+  border-color: #f43f5e !important;
+}
+
+/* Keep form inputs at least 16px to avoid iOS zoom and improve legibility */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+textarea,
+select {
+  font-size: max(1rem, 1em);
+}
+
+/* Visually hidden accessibility utility */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Native <dialog> modal scroll containment & styling (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+  color: var(--ll-white);
+  background: transparent;
+  border: none;
+  padding: 0;
+  max-width: min(92vw, 32rem);
+  width: 100%;
+  margin: auto;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(4, 7, 20, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+/* Subtle pulsing aura strictly opted into when user allows motion */
+@keyframes ll-pulse-glow {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.04);
+  }
+}
+
+.ll-ambient-pulse {
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ll-ambient-pulse {
+    animation: ll-pulse-glow 6s ease-in-out infinite;
+  }
+}
